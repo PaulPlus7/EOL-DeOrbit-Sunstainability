@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spacecraft EOL & De-Orbit Systems Simulator</title>
+  <!-- Chart.js CDN for Real-time Performance & Budget Graphs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --accent: #38bdf8;
+      --text: #f8fafc;
+      --green: #22c55e;
+      --red: #ef4444;
+      --orange: #f97316;
+      --border: #334155;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    header {
+      background-color: #020617;
+      padding: 12px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      color: var(--accent);
+    }
+
+    .main-container {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Left & Center: Block Workspace */
+    .workspace-section {
+      flex: 2;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 16px;
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+    }
+
+    .parameters-bar {
+      background: var(--card-bg);
+      padding: 12px;
+      border-radius: 8px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .param-box label {
+      display: block;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+
+    .param-box input, .param-box select {
+      width: 100%;
+      background: #090d16;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px;
+      border-radius: 4px;
+      box-sizing: border-box;
+    }
+
+    .blocks-container {
+      display: flex;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .palette, .dropzone-container {
+      flex: 1;
+      background: var(--card-bg);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border);
+    }
+
+    .palette h3, .dropzone-container h3 {
+      margin-top: 0;
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+    }
+
+    .block-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 250px;
+    }
+
+    .block {
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: #334155;
+      cursor: grab;
+      font-size: 0.85rem;
+      user-select: none;
+      border-left: 4px solid var(--accent);
+      transition: all 0.2s;
+    }
+
+    .block:active {
+      cursor: grabbing;
+    }
+
+    .drop-slot {
+      border: 2px dashed var(--border);
+      border-radius: 6px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 8px;
+      background: rgba(255, 255, 255, 0.02);
+      transition: background 0.2s;
+    }
+
+    .drop-slot.drag-over {
+      background: rgba(56, 189, 248, 0.1);
+      border-color: var(--accent);
+    }
+
+    /* Feedback Colors */
+    .block.score-green {
+      border-left-color: var(--green);
+      background: rgba(34, 197, 94, 0.15);
+    }
+
+    .block.score-red {
+      border-left-color: var(--red);
+      background: rgba(239, 68, 68, 0.15);
+    }
+
+    .block.score-orange {
+      border-left-color: var(--orange);
+      background: rgba(249, 115, 22, 0.15);
+    }
+
+    /* Right: Metrics Dashboard */
+    .dashboard-section {
+      flex: 1.2;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      background: #0b1120;
+      overflow-y: auto;
+    }
+
+    .metric-card {
+      background: var(--card-bg);
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .score-badge {
+      font-size: 2rem;
+      font-weight: bold;
+      text-align: center;
+      margin: 8px 0;
+    }
+
+    .chart-container {
+      position: relative;
+      height: 200px;
+      width: 100%;
+    }
+
+    .calc-box {
+      font-family: monospace;
+      font-size: 0.8rem;
+      background: #090d16;
+      padding: 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      color: #7dd3fc;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>HND Space Technologies: EOL Systems Builder</h1>
+    <div id="status-indicator" style="font-size: 0.85rem; color: #94a3b8;">Status: Configuring Sequence</div>
+  </header>
+
+  <div class="main-container">
+    
+    <!-- LEFT & CENTER: Workspace & Drag/Drop Blocks -->
+    <div class="workspace-section">
+      
+      <!-- Input Parameters -->
+      <div class="parameters-bar">
+        <div class="param-box">
+          <label for="orbitType">Target Orbit Shell</label>
+          <select id="orbitType" onchange="calculatePhysics()">
+            <option value="LEO_LOW">LEO Low (500 km)</option>
+            <option value="LEO_HIGH" selected>LEO High (800 km)</option>
+            <option value="GEO">GEO (35,786 km)</option>
+          </select>
+        </div>
+        <div class="param-box">
+          <label for="dryMass">Spacecraft Dry Mass (kg)</label>
+          <input type="number" id="dryMass" value="400" onchange="calculatePhysics()">
+        </div>
+        <div class="param-box">
+          <label for="propType">Propulsion Type</label>
+          <select id="propType" onchange="calculatePhysics()">
+            <option value="220">Monoprop Hydrazine (Isp=220s)</option>
+            <option value="300">Bi-propellant (Isp=300s)</option>
+            <option value="70">Cold Gas (Isp=70s)</option>
+            <option value="0">None (Passive Device)</option>
+          </select>
+        </div>
+        <div class="param-box">
+          <label for="targetPerigee">Target Disposal Perigee (km)</label>
+          <input type="number" id="targetPerigee" value="60" onchange="calculatePhysics()">
+        </div>
+      </div>
+
+      <!-- Drag & Drop Interface -->
+      <div class="blocks-container">
+        
+        <!-- Palette of Procedural Steps -->
+        <div class="palette">
+          <h3>Available Subsystem Actions</h3>
+          <div class="block-list" id="palette-list">
+            <div class="block" draggable="true" id="blk-deorbit" data-type="deorbit" data-score-leo="25" data-score-geo="-25">
+              1. Execute Targeted Retro-Burn (Delta-V Burn)
+            </div>
+            <div class="block" draggable="true" id="blk-graveyard" data-type="graveyard" data-score-leo="-25" data-score-geo="25">
+              2. Execute Graveyard Super-Sync Orbit Boost
+            </div>
+            <div class="block" draggable="true" id="blk-pass-prop" data-type="pass-prop" data-score-leo="20" data-score-geo="20">
+              3. Passivation: Vent Residual Propellant & Pressurant
+            </div>
+            <div class="block" draggable="true" id="blk-pass-elec" data-type="pass-elec" data-score-leo="20" data-score-geo="20">
+              4. Passivation: Discharge Batteries & Lock Array Relays
+            </div>
+            <div class="block" draggable="true" id="blk-pass-rf" data-type="pass-rf" data-score-leo="10" data-score-geo="10">
+              5. Passivation: RF Transmitter Permanent Lockout
+            </div>
+            <div class="block" draggable="true" id="blk-sail" data-type="sail" data-score-leo="15" data-score-geo="-20">
+              6. Deploy Passive Drag Sail Mechanism
+            </div>
+            <div class="block" draggable="true" id="blk-wrong-1" data-type="wrong-1" data-score-leo="-15" data-score-geo="-15">
+              [WRONG] Maintain Battery Full Charge for Telemetry
+            </div>
+          </div>
+        </div>
+
+        <!-- Assembly Sequence -->
+        <div class="dropzone-container">
+          <h3>EOL Sequence Sequence (Top to Bottom)</h3>
+          <div class="block-list" id="dropzone-list">
+            <div class="drop-slot"></div>
+            <div class="drop-slot"></div>
+            <div class="drop-slot"></div>
+            <div class="drop-slot"></div>
+            <div class="drop-slot"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- RIGHT: Real-time Metrics Dashboard -->
+    <div class="dashboard-section">
+      
+      <!-- Sequence Score Card -->
+      <div class="metric-card">
+        <div style="font-size: 0.8rem; color: #94a3b8; text-align: center;">Compliance & Strategy Score</div>
+        <div class="score-badge" id="score-display" style="color: var(--orange);">0%</div>
+        <div style="font-size: 0.75rem; color: #64748b; text-align: center;" id="score-feedback">
+          Select and arrange procedural blocks in correct sequence.
+        </div>
+      </div>
+
+      <!-- Numerical Calculations Card -->
+      <div class="metric-card">
+        <div style="font-size: 0.85rem; color: var(--accent); margin-bottom: 8px;">Physics Engine Output</div>
+        <div class="calc-box" id="physics-output">
+          Delta-V Req: -- m/s<br>
+          Propellant Mass Req: -- kg<br>
+          Est. Orbit Lifetime: --
+        </div>
+      </div>
+
+      <!-- Real-time Performance & Budget Charts -->
+      <div class="metric-card">
+        <div style="font-size: 0.85rem; color: var(--accent); margin-bottom: 8px;">Budget & Safety Trade-off</div>
+        <div class="chart-container">
+          <canvas id="budgetChart"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    // --- Global State & Chart Initializations ---
+    let draggedBlock = null;
+    let budgetChart;
+
+    window.onload = () => {
+      initDragAndDrop();
+      initChart();
+      calculatePhysics();
+    };
+
+    // --- Drag and Drop Logic ---
+    function initDragAndDrop() {
+      const blocks = document.querySelectorAll('.block');
+      const slots = document.querySelectorAll('.drop-slot');
+      const palette = document.getElementById('palette-list');
+
+      blocks.forEach(block => {
+        block.addEventListener('dragstart', (e) => {
+          draggedBlock = block;
+          e.dataTransfer.setData('text/plain', block.id);
+        });
+      });
+
+      slots.forEach(slot => {
+        slot.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          slot.classList.add('drag-over');
+        });
+
+        slot.addEventListener('dragleave', () => {
+          slot.classList.remove('drag-over');
+        });
+
+        slot.addEventListener('drop', (e) => {
+          e.preventDefault();
+          slot.classList.remove('drag-over');
+          if (draggedBlock) {
+            // Remove existing block in slot if present back to palette
+            if (slot.children.length > 0) {
+              palette.appendChild(slot.children[0]);
+            }
+            slot.appendChild(draggedBlock);
+            evaluateSequence();
+          }
+        });
+      });
+    }
+
+    // --- Scoring & Logic Evaluation Engine ---
+    function evaluateSequence() {
+      const slots = document.querySelectorAll('.drop-slot');
+      const orbitType = document.getElementById('orbitType').value;
+      let totalScore = 0;
+      let blocksCount = 0;
+
+      slots.forEach(slot => {
+        if (slot.children.length > 0) {
+          const block = slot.children[0];
+          blocksCount++;
+          
+          let score = 0;
+          if (orbitType.includes('LEO')) {
+            score = parseInt(block.getAttribute('data-score-leo'));
+          } else {
+            score = parseInt(block.getAttribute('data-score-geo'));
+          }
+
+          // Visual Feedback based on Points
+          block.classList.remove('score-green', 'score-red', 'score-orange');
+          if (score > 0) {
+            block.classList.add('score-green');
+          } else if (score < 0) {
+            block.classList.add('score-red');
+          } else {
+            block.classList.add('score-orange');
+          }
+
+          totalScore += score;
+        }
+      });
+
+      // Clamp score between 0 and 100%
+      let displayScore = Math.max(0, Math.min(100, totalScore));
+      
+      const scoreDisplay = document.getElementById('score-display');
+      scoreDisplay.innerText = displayScore + "%";
+      
+      if (displayScore >= 80) {
+        scoreDisplay.style.color = "var(--green)";
+        document.getElementById('score-feedback').innerText = "Compliant with FCC & IADC Safety Mandates!";
+      } else if (displayScore > 40) {
+        scoreDisplay.style.color = "var(--orange)";
+        document.getElementById('score-feedback').innerText = "Incomplete/Sub-optimal sequence.";
+      } else {
+        scoreDisplay.style.color = "var(--red)";
+        document.getElementById('score-feedback').innerText = "Critical Non-compliance or High Explosion Risk!";
+      }
+
+      updateChart(displayScore);
+    }
+
+    // --- Orbital Physics Engine Calculations ---
+    function calculatePhysics() {
+      const orbit = document.getElementById('orbitType').value;
+      const m_f = parseFloat(document.getElementById('dryMass').value) || 100;
+      const Isp = parseFloat(document.getElementById('propType').value);
+      const h_p_target = parseFloat(document.getElementById('targetPerigee').value) || 50;
+
+      const mu = 398600; // Earth gravitation parameter (km^3/s^2)
+      const R_E = 6371;  // Earth radius (km)
+
+      let h1 = 800; // default initial altitude
+      if (orbit === 'LEO_LOW') h1 = 500;
+      if (orbit === 'LEO_HIGH') h1 = 800;
+      if (orbit === 'GEO') h1 = 35786;
+
+      let deltaV = 0;
+      let propMass = 0;
+      let lifetimeText = "";
+
+      if (orbit === 'GEO') {
+        // Graveyard Orbit calculation (Δh_p = ~300km)
+        deltaV = 11; // ~11 m/s for GEO graveyard maneuver
+        if (Isp > 0) {
+          propMass = m_f * (Math.exp(deltaV / (Isp * 9.81)) - 1);
+        }
+        lifetimeText = "Indefinite (Graveyard Orbit)";
+      } else {
+        // LEO Vis-Viva Equation calculation
+        let r1 = R_E + h1;
+        let rp = R_E + h_p_target;
+
+        let v1 = Math.sqrt(mu / r1);
+        let v_transfer = Math.sqrt(mu * ((2 / r1) - (2 / (r1 + rp))));
+        
+        deltaV = (v1 - v_transfer) * 1000; // convert to m/s
+
+        if (Isp > 0) {
+          propMass = m_f * (Math.exp(deltaV / (Isp * 9.81)) - 1);
+          lifetimeText = "< 1 Day (Direct Targeted Reentry)";
+        } else {
+          propMass = 0;
+          lifetimeText = h1 > 600 ? "~15–25 Years (Passive Drag Sail)" : "< 5 Years (Compliant)";
+        }
+      }
+
+      // Update UI Output
+      document.getElementById('physics-output').innerHTML = `
+        Target Altitude ($h_1$): ${h1} km<br>
+        Required $\\Delta V$: ${deltaV.toFixed(2)} m/s<br>
+        Propellant Mass ($m_p$): ${propMass.toFixed(2)} kg<br>
+        Est. Post-EOL Lifetime: ${lifetimeText}
+      `;
+
+      evaluateSequence();
+    }
+
+    // --- Chart.js Visualization Integration ---
+    function initChart() {
+      const ctx = document.getElementById('budgetChart').getContext('2d');
+      budgetChart = new Chart(ctx, {
+        type: 'radar',
+        data: {
+          labels: ['Debris Risk Mitigation', 'Regulatory Compliance', 'Mass Efficiency', 'Cost Economy', 'Safety Margin'],
+          datasets: [{
+            label: 'Current EOL System Profile',
+            data: [20, 20, 90, 80, 30],
+            backgroundColor: 'rgba(56, 189, 248, 0.2)',
+            borderColor: '#38bdf8',
+            pointBackgroundColor: '#38bdf8'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            r: {
+              angleLines: { color: '#334155' },
+              grid: { color: '#334155' },
+              pointLabels: { color: '#94a3b8', font: { size: 9 } },
+              ticks: { display: false, backdropColor: 'transparent' },
+              suggestedMin: 0,
+              suggestedMax: 100
+            }
+          },
+          plugins: {
+            legend: { display: false }
+          }
+        }
+      });
+    }
+
+    function updateChart(score) {
+      if (!budgetChart) return;
+      const propMassVal = parseFloat(document.getElementById('dryMass').value) || 100;
+      
+      // Dynamic updates to chart metrics based on student choices
+      budgetChart.data.datasets[0].data = [
+        score,                            // Debris Risk
+        score,                            // Compliance
+        Math.max(10, 100 - (score * 0.5)), // Mass Efficiency
+        Math.max(20, 100 - (score * 0.4)), // Cost Economy
+        score > 70 ? 90 : 30              // Safety Margin
+      ];
+      budgetChart.update();
+    }
+  </script>
+</body>
+</html>
